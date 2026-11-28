@@ -80,6 +80,8 @@ export const App: React.FC = () => {
     return () => {
       unsubMorph();
       unsubMode();
+      cameraManagerRef.current.stopStream();
+      handTrackerRef.current.dispose();
       sceneManager.dispose();
     };
   }, []);
@@ -187,6 +189,7 @@ export const App: React.FC = () => {
   const handleToggleCamera = useCallback(async () => {
     if (isCameraActive) {
       cameraManagerRef.current.stopStream();
+      handTrackerRef.current.reset();
       setIsCameraActive(false);
       setDetectedHands([]);
       setMediapipeStatus('STANDBY');
