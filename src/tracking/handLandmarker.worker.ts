@@ -133,8 +133,8 @@ ctx.onmessage = async (event: MessageEvent<WorkerInMessage>) => {
         wasmLoaderPath: ''
       } as any;
 
-      // 1. Attempt GPU delegate first if requested
-      if (msg.delegate !== 'CPU') {
+      // 1. Attempt GPU delegate only when explicitly requested
+      if (msg.delegate === 'GPU') {
         try {
           landmarker = await HandLandmarker.createFromOptions(vision, {
             baseOptions: {

@@ -65,10 +65,10 @@ export class SceneManager {
       alpha: false,
       stencil: false,
       depth: true,
-      preserveDrawingBuffer: true
+      preserveDrawingBuffer: false
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = POST_PROCESSING_DEFAULTS.toneMappingExposure;
     this.renderer.setClearColor(0x06111D, 1.0);
@@ -128,7 +128,26 @@ export class SceneManager {
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('wheel', this.onWheel, { passive: false });
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
   }
+
+  private onContextLost = (e: Event): void => {
+    e.preventDefault();
+    if (this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+    console.warn('[SceneManager] WebGL context lost; pausing render loop.');
+  };
+
+  private onContextRestored = (): void => {
+    console.info('[SceneManager] WebGL context restored; resuming render loop.');
+    this.clock.start();
+    if (this.animationFrameId === null) {
+      this.animate();
+    }
+  };
 
   private onWindowResize = (): void => {
     const width = this.container.clientWidth || window.innerWidth;
@@ -138,9 +157,9 @@ export class SceneManager {
     this.camera.updateProjectionMatrix();
 
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
     this.postProcessing.setSize(width, height);
-    this.particleSystem.setDpr(Math.min(window.devicePixelRatio || 1, 2));
+    this.particleSystem.setDpr(Math.min(window.devicePixelRatio || 1, 1.5));
   };
 
   private onMouseMove = (e: MouseEvent): void => {
@@ -392,6 +411,8 @@ export class SceneManager {
     window.removeEventListener('mousedown', this.onMouseDown);
     window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('wheel', this.onWheel);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.gpgpu.dispose();
     this.particleSystem.dispose();

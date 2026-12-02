@@ -545,4 +545,84 @@ describe('HandTracker Worker Lifecycle & Reliability Protocols', () => {
       expect(w.isTerminated).toBe(true);
     }
   });
+
+  it('13. Isolates telemetry samples across reset() and dispose() without cross-session contamination', async () => {
+    const tracker = new HandTracker({
+      workerFactory: createWorkerFactory()
+    });
+
+    const initPromise = tracker.initialize();
+    const worker1 = createdWorkers[0];
+    worker1.emitMessage({
+      type: 'init_done',
+      workerGeneration: 1,
+      sessionId: 1,
+      success: true
+    });
+    await initPromise;
+    worker1.emitMessage({
+      type: 'session_ready',
+      workerGeneration: 1,
+      sessionId: 1
+    });
+
+    // Session 1 records a slow 190ms inference
+    tracker.processVideoFrame(createMockVideo(1.0), 1000);
+    await Promise.resolve();
+    worker1.emitMessage({
+      type: 'detection_result',
+      workerGeneration: 1,
+      sessionId: 1,
+      requestId: 1,
+      landmarks: [],
+      handednesses: [],
+      timestamp: 1000,
+      transferDuration: 1,
+      inferenceDuration: 190
+    });
+
+    expect(tracker.getTelemetry().inferenceDurationMs.median).toBe(190);
+    expect(tracker.getTelemetry().totalFramesProcessed).toBe(1);
+
+    // Reset for Session 2 -> telemetry samples must be cleared immediately
+    tracker.reset();
+    expect(tracker.getTelemetry().inferenceDurationMs.median).toBe(0);
+    expect(tracker.getTelemetry().totalFramesProcessed).toBe(0);
+
+    // Session 2 acknowledges and records a fast 46ms inference
+    worker1.emitMessage({
+      type: 'session_ready',
+      workerGeneration: 1,
+      sessionId: 2
+    });
+    tracker.processVideoFrame(createMockVideo(2.0), 2000);
+    await Promise.resolve();
+    worker1.emitMessage({
+      type: 'detection_result',
+      workerGeneration: 1,
+      sessionId: 2,
+      requestId: 2,
+      landmarks: [],
+      handednesses: [],
+      timestamp: 2000,
+      transferDuration: 1,
+      inferenceDuration: 46
+    });
+
+    expect(tracker.getTelemetry().inferenceDurationMs.median).toBe(46);
+    expect(tracker.getTelemetry().totalFramesProcessed).toBe(1);
+
+    // Dispose clears telemetry cleanly
+    const disposePromise = tracker.dispose();
+    const cleanupMsg = worker1.messagesReceived.find((m) => m.type === 'cleanup') as any;
+    worker1.emitMessage({
+      type: 'cleanup_done',
+      workerGeneration: cleanupMsg.workerGeneration,
+      sessionId: cleanupMsg.sessionId,
+      requestId: cleanupMsg.requestId
+    });
+    await disposePromise;
+    expect(tracker.getTelemetry().inferenceDurationMs.median).toBe(0);
+    expect(tracker.getTelemetry().totalFramesProcessed).toBe(0);
+  });
 });

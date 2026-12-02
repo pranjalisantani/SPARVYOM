@@ -51,7 +51,7 @@ export class ParticleSystem {
         uColorHighlight: { value: new THREE.Color().copy(initialDef.palette.highlight) },
         uColorCore: { value: new THREE.Color().copy(initialDef.palette.core) },
         uParticleBaseSize: { value: initialDef.defaultParticleSize },
-        uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uDpr: { value: Math.min(window.devicePixelRatio || 1, 1.0) },
         uTime: { value: 0 }
       },
       transparent: true,

@@ -37,8 +37,8 @@ export const INTERACTION_PARAMS = {
 };
 
 export const POST_PROCESSING_DEFAULTS = {
-  bloomStrength: 0.40,
-  bloomRadius: 0.45,
-  bloomThreshold: 0.88,
-  toneMappingExposure: 0.90
+  bloomStrength: 0.32,
+  bloomRadius: 0.35,
+  bloomThreshold: 0.72,
+  toneMappingExposure: 1.0
 };

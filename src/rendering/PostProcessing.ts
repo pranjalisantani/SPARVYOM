@@ -9,6 +9,8 @@ export class PostProcessingManager {
   private composer: EffectComposer;
   private bloomPass: UnrealBloomPass;
   private renderPass: RenderPass;
+  private outputPass: OutputPass;
+  private renderTarget: THREE.WebGLRenderTarget;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -19,8 +21,12 @@ export class PostProcessingManager {
   ) {
     this.renderPass = new RenderPass(scene, camera);
 
-    // High performance bloom pass with half resolution downsampling
-    const bloomResolution = new THREE.Vector2(width, height);
+    // Quarter-resolution bloom pass (UnrealBloomPass halves the passed dimensions internally)
+    const dpr = renderer.getPixelRatio();
+    const bloomResolution = new THREE.Vector2(
+      Math.max(1, Math.round(width * dpr * 0.5)),
+      Math.max(1, Math.round(height * dpr * 0.5))
+    );
     this.bloomPass = new UnrealBloomPass(
       bloomResolution,
       POST_PROCESSING_DEFAULTS.bloomStrength,
@@ -28,25 +34,35 @@ export class PostProcessingManager {
       POST_PROCESSING_DEFAULTS.bloomThreshold
     );
 
-    const outputPass = new OutputPass();
+    this.outputPass = new OutputPass();
 
     // Create high-dynamic-range render target for WebGL2 float buffer support
-    const renderTarget = new THREE.WebGLRenderTarget(width, height, {
+    this.renderTarget = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter
     });
 
-    this.composer = new EffectComposer(renderer, renderTarget);
+    this.composer = new EffectComposer(renderer, this.renderTarget);
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(outputPass);
+    this.composer.addPass(this.outputPass);
+
+    // Apply quarter-resolution bloom sizing after addPass (EffectComposer.addPass resets pass size)
+    this.bloomPass.setSize(
+      Math.max(1, Math.round(width * dpr * 0.5)),
+      Math.max(1, Math.round(height * dpr * 0.5))
+    );
   }
 
   public setSize(width: number, height: number): void {
     this.composer.setSize(width, height);
-    this.bloomPass.resolution.set(width, height);
+    const dpr = this.composer.renderer.getPixelRatio();
+    this.bloomPass.setSize(
+      Math.max(1, Math.round(width * dpr * 0.5)),
+      Math.max(1, Math.round(height * dpr * 0.5))
+    );
   }
 
   public setBloom(strength: number, radius: number, threshold: number): void {
@@ -62,5 +78,8 @@ export class PostProcessingManager {
   public dispose(): void {
     this.bloomPass.dispose();
     this.renderPass.dispose();
+    this.outputPass.dispose();
+    this.renderTarget.dispose();
+    this.composer.dispose();
   }
 }

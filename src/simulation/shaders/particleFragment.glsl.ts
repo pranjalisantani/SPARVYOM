@@ -9,19 +9,21 @@ void main() {
   vec2 coord = gl_PointCoord - vec2(0.5);
   float dist = length(coord);
 
-  // Circular point sprite mask
+  // Circular point sprite mask with fwidth-based edge anti-aliasing
   if (dist > 0.5) {
     discard;
   }
+  float aa = clamp(fwidth(dist), 0.02, 0.12);
+  float edgeAA = 1.0 - smoothstep(0.5 - aa, 0.5, dist);
 
-  // Gaussian soft radial glow falloff
-  // High intensity at core (dist ~ 0), decaying cleanly at perimeter
-  float intensity = exp(-dist * dist * 22.0);
+  // Controlled soft halo + crisp starlight core (reconciled without double-alpha squaring)
+  float halo = exp(-dist * dist * 22.0) * 0.42;
+  float coreSpark = exp(-dist * dist * 72.0) * 0.90;
 
-  // Crisp starlight core glint that preserves chromatic hue
-  float coreSpark = exp(-dist * dist * 72.0);
-  vec3 finalColor = vColor * (intensity + coreSpark * 0.35);
+  vec3 finalColor = vColor * (halo + coreSpark);
 
-  gl_FragColor = vec4(finalColor, vAlpha * intensity);
+  // Premultiply vAlpha & edgeAA into rgb with alpha=1.0 so AdditiveBlending
+  // accumulates linear chromatic energy without squaring the falloff curve
+  gl_FragColor = vec4(finalColor * vAlpha * edgeAA, 1.0);
 }
 `;

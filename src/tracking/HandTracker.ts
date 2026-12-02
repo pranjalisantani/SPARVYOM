@@ -122,7 +122,7 @@ export class HandTracker {
         ));
     this.wasmPath = options?.wasmPath || '/wasm';
     this.modelAssetPath = options?.modelAssetPath || '/models/hand_landmarker.task';
-    this.preferredDelegate = options?.delegate || 'GPU';
+    this.preferredDelegate = options?.delegate || 'CPU';
     this.onProgress = options?.onProgress;
 
     this.initFilters();
@@ -155,6 +155,10 @@ export class HandTracker {
     this.completedInferences = 0;
     this.isInFlight = false;
     this.isSessionActive = false;
+
+    if (!this.isRecovering) {
+      this.resetTelemetrySamples();
+    }
 
     const activeGen = this.workerGeneration;
     const activeSession = this.currentSessionId;
@@ -330,6 +334,7 @@ export class HandTracker {
     this.isReady = false;
     this.isSessionActive = false;
     this.isInFlight = false;
+    this.resetTelemetrySamples();
     this.isInitializing = false;
     this.isRecovering = true;
 
@@ -651,8 +656,23 @@ export class HandTracker {
   }
 
   /**
+   * Clears per-session latency and frequency sample buffers so diagnostics
+   * never bleed across independent tracking sessions.
+   */
+  public resetTelemetrySamples(): void {
+    this.inferenceSamples = [];
+    this.transferSamples = [];
+    this.latencySamples = [];
+    this.resultTimestamps = [];
+    this.totalSubmitted = 0;
+    this.totalProcessed = 0;
+    this.totalDropped = 0;
+  }
+
+  /**
    * Resets session tracking state when camera stops or restarts.
-   * Increments session ID, unblocks in-flight gates, and requests session activation.
+   * Increments session ID, clears session telemetry samples, unblocks in-flight gates,
+   * and requests session activation.
    */
   public reset(): void {
     this.clearWatchdogTimer();
@@ -660,6 +680,7 @@ export class HandTracker {
     this.isInFlight = false;
     this.isSessionActive = false;
     this.lastVideoTime = -1;
+    this.resetTelemetrySamples();
     this.lastResult = {
       hands: [],
       bimanual: {
@@ -739,6 +760,7 @@ export class HandTracker {
     this.isReady = false;
     this.isSessionActive = false;
     this.isInFlight = false;
+    this.resetTelemetrySamples();
 
     if (!this.worker) {
       this.isDisposing = false;
