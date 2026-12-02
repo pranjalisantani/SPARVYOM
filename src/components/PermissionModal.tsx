@@ -29,7 +29,15 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm select-none animate-fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm select-none animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="permission-modal-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onContinueWithoutCamera();
+      }}
+    >
       <div className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/15 bg-neutral-950/85 p-8 shadow-2xl backdrop-blur-3xl">
         {/* Glow backdrop aura */}
         <div className="absolute -top-24 -left-24 w-60 h-60 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none" />
@@ -41,7 +49,7 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
             <Sparkles className="w-7 h-7 text-white" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold font-heading text-white tracking-wide">Enter SPARVYOM</h2>
+            <h2 id="permission-modal-title" className="text-2xl font-bold font-heading text-white tracking-wide">Enter SPARVYOM</h2>
             <p className="text-xs text-white/60">An immersive gesture-controlled particle experience</p>
           </div>
         </div>
@@ -94,13 +102,13 @@ export const PermissionModal: React.FC<PermissionModalProps> = ({
           </div>
         )}
 
-        {/* Error notification if permission was previously blocked */}
+        {/* Error notification if permission was previously blocked or camera unavailable */}
         {error && (
-          <div className="mb-6 p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-2.5 text-xs text-red-300">
+          <div role="alert" className="mb-6 p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-2.5 text-xs text-red-300">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold">Camera Access Blocked</p>
-              <p className="text-[11px] opacity-80 mt-0.5">{error}. You can continue seamlessly with mouse & keyboard.</p>
+              <p className="font-semibold">Camera Unavailable</p>
+              <p className="text-[11px] opacity-80 mt-0.5">{error}</p>
             </div>
           </div>
         )}

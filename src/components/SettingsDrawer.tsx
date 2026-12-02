@@ -55,7 +55,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close spatial tuning drawer"
             className="p-1.5 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5" />

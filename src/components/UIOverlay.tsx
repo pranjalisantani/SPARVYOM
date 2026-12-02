@@ -9,6 +9,7 @@ import {
   CameraOff,
   HelpCircle,
   Maximize2,
+  Minimize2,
   Sliders,
   Eye,
   Sun,
@@ -68,6 +69,15 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 }) => {
   const activeDef = SHAPE_DEFINITIONS[currentShape];
   const primaryHand = detectedHands[0];
+  const [isFullscreen, setIsFullscreen] = React.useState<boolean>(
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
+  );
+
+  React.useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -77,17 +87,19 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
     }
   };
 
-  // If in Zen Mode, only render minimal floating exit pill
+  // If in Zen Mode, only render minimal keyboard-accessible exit pill
   if (isZenMode) {
     return (
-      <div
+      <button
+        type="button"
         onClick={onToggleZenMode}
         className="zen-pill pointer-events-auto"
+        aria-label="Exit Zen Mode (or press H)"
         title="Exit Zen Mode (or press 'H')"
       >
         <Eye className="w-3.5 h-3.5 text-cyan-400" />
         <span>Zen Mode Active • Press <strong>H</strong> to restore UI</span>
-      </div>
+      </button>
     );
   }
 
@@ -139,7 +151,7 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
           ) : isCameraActive ? (
             <div className="flex items-center gap-2 text-xs text-cyan-200">
               <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-              <span>Camera Active • Show hands to interact (Open palm = Push)</span>
+              <span>Camera Active • Open palm to push, fist to pull, pinch to morph</span>
             </div>
           ) : (
             <div className="flex items-center gap-2 text-xs text-white/70">
@@ -153,8 +165,11 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
         <div className="flex items-center gap-1.5 ml-auto">
           {/* Audio Equalizer Button */}
           <button
+            type="button"
             onClick={onToggleAudio}
             className={`glass-button p-2.5 ${!isAudioMuted ? 'active' : ''}`}
+            aria-label={isAudioMuted ? 'Enable Ambient Audio' : 'Mute Ambient Audio'}
+            aria-pressed={!isAudioMuted}
             title={isAudioMuted ? 'Enable Ambient Audio' : 'Mute Audio'}
           >
             {!isAudioMuted ? (
@@ -171,8 +186,11 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 
           {/* Camera Stream Toggle */}
           <button
+            type="button"
             onClick={onToggleCamera}
             className={`glass-button p-2.5 ${isCameraActive ? 'active' : ''}`}
+            aria-label={isCameraActive ? 'Disable Gesture Camera' : 'Enable Gesture Camera'}
+            aria-pressed={isCameraActive}
             title={isCameraActive ? 'Disable Gesture Camera' : 'Enable Gesture Camera'}
           >
             {isCameraActive ? (
@@ -184,8 +202,10 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 
           {/* Spatial Tuning Settings Drawer */}
           <button
+            type="button"
             onClick={onOpenSettings}
             className="glass-button p-2.5"
+            aria-label="Open Spatial Physics Tuning"
             title="Open Spatial Physics Tuning"
           >
             <Sliders className="w-4 h-4 text-white/70" />
@@ -193,8 +213,11 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 
           {/* Zen Cinema Mode Toggle */}
           <button
+            type="button"
             onClick={onToggleZenMode}
             className="glass-button p-2.5"
+            aria-label="Enter Zen Cinema Mode"
+            aria-pressed={isZenMode}
             title="Zen Cinema Mode (Hide UI) [Press 'H']"
           >
             <Eye className="w-4 h-4 text-white/70" />
@@ -202,8 +225,10 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 
           {/* Help & Gesture Cheatsheet */}
           <button
+            type="button"
             onClick={onOpenHelp}
             className="glass-button p-2.5"
+            aria-label="Open Keyboard and Gesture Guide"
             title="Keyboard & Gesture Guide [?]"
           >
             <HelpCircle className="w-4 h-4 text-white/70" />
@@ -211,11 +236,18 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
 
           {/* Fullscreen Toggle */}
           <button
+            type="button"
             onClick={toggleFullscreen}
-            className="glass-button p-2.5"
-            title="Toggle Fullscreen"
+            className={`glass-button p-2.5 ${isFullscreen ? 'active' : ''}`}
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Toggle Fullscreen'}
           >
-            <Maximize2 className="w-4 h-4 text-white/70" />
+            {isFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-cyan-300" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-white/70" />
+            )}
           </button>
         </div>
       </header>
@@ -247,15 +279,18 @@ export const UIOverlay: React.FC<UIOverlayProps> = ({
         </div>
 
         {/* Formation Dock Pills */}
-        <div className="formation-dock">
+        <div className="formation-dock" role="group" aria-label="Particle Formations">
           {SHAPE_SEQUENCE.map((shape, idx) => {
             const def = SHAPE_DEFINITIONS[shape];
             const isSelected = shape === currentShape;
             return (
               <button
+                type="button"
                 key={shape}
                 onClick={() => onSelectShape(shape)}
                 className={`dock-item ${isSelected ? 'active' : ''}`}
+                aria-pressed={isSelected}
+                aria-label={`Select ${def.name} formation (Key ${idx + 1})`}
                 title={`${def.name} - ${def.subtitle} [Key ${idx + 1}]`}
               >
                 <span className="text-white/80">{SHAPE_ICONS[shape]}</span>

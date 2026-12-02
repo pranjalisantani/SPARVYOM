@@ -7,7 +7,7 @@ import { SimulationStateMachine } from './tracking/StateMachine';
 import { ShapeType } from './types/simulation';
 import { HandData, InteractionMode } from './types/gestures';
 import { SHAPE_SEQUENCE } from './config/palettes';
-import { DEFAULT_SIM_CONFIG } from './config/constants';
+import { DEFAULT_SIM_CONFIG, POST_PROCESSING_DEFAULTS } from './config/constants';
 import { UIOverlay } from './components/UIOverlay';
 import { CameraPiP } from './components/CameraPiP';
 import { PermissionModal } from './components/PermissionModal';
@@ -42,8 +42,8 @@ export const App: React.FC = () => {
 
   // Spatial Tuning Parameters
   const [tuning, setTuning] = useState<TuningConfig>({
-    particleSize: 1.8,
-    bloomStrength: 0.40,
+    particleSize: 1.9,
+    bloomStrength: POST_PROCESSING_DEFAULTS.bloomStrength,
     curlStrength: 1.2,
     returnStrength: 2.8,
     globalScale: 1.0
@@ -86,6 +86,8 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  const hadHandsRef = useRef<boolean>(false);
+
   // Hand tracking frame pump
   useEffect(() => {
     let animId: number;
@@ -102,9 +104,11 @@ export const App: React.FC = () => {
         const scale = stateMachineRef.current.getGlobalScale();
         sceneManagerRef.current?.setHandTrackingData(hands, mode, scale);
 
-        // Throttle React state updates to ~15 FPS to avoid UI render thrashing
-        if (timestamp - lastUiTimestamp > 66) {
+        // Throttle React state updates to ~15 FPS and skip idle empty-array re-renders
+        const hasHands = hands.length > 0;
+        if ((hasHands || hadHandsRef.current) && timestamp - lastUiTimestamp > 66) {
           lastUiTimestamp = timestamp;
+          hadHandsRef.current = hasHands;
           setDetectedHands(hands);
         }
       }
@@ -114,6 +118,21 @@ export const App: React.FC = () => {
 
     animId = requestAnimationFrame(trackingLoop);
     return () => cancelAnimationFrame(animId);
+  }, [isCameraActive]);
+
+  // Handle unexpected mid-stream camera disconnection without interrupting particle simulation
+  useEffect(() => {
+    return cameraManagerRef.current.subscribe((camState) => {
+      if (!camState.isStreaming && isCameraActive && camState.error) {
+        handTrackerRef.current.reset();
+        hadHandsRef.current = false;
+        setIsCameraActive(false);
+        setDetectedHands([]);
+        setMediapipeStatus('ERROR');
+        setCameraError(camState.error);
+        sceneManagerRef.current?.setHandTrackingData([], 'idle', 1.0);
+      }
+    });
   }, [isCameraActive]);
 
   // Keyboard controls
@@ -216,8 +235,8 @@ export const App: React.FC = () => {
 
   const handleResetScale = useCallback(() => {
     const defaultTuning: TuningConfig = {
-      particleSize: 1.8,
-      bloomStrength: 0.40,
+      particleSize: 1.9,
+      bloomStrength: POST_PROCESSING_DEFAULTS.bloomStrength,
       curlStrength: 1.2,
       returnStrength: 2.8,
       globalScale: 1.0

@@ -81,7 +81,56 @@ export class CameraManager {
     }
   }
 
+  private mapCameraError(err: unknown): { permission: CameraPermissionState; message: string } {
+    const errorObj = err as { name?: string; message?: string } | undefined;
+    const name = errorObj?.name || '';
+
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return {
+        permission: 'denied',
+        message: 'Camera permission was denied. Allow camera access in your browser address bar to enable hand tracking.'
+      };
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return {
+        permission: 'prompt',
+        message: 'No camera device was detected. Connect a webcam or continue with mouse and keyboard controls.'
+      };
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return {
+        permission: 'prompt',
+        message: 'Camera is currently in use by another application. Close other video apps and try again.'
+      };
+    }
+    if (name === 'OverconstrainedError') {
+      return {
+        permission: 'prompt',
+        message: 'Selected camera could not start at 640x480. Try switching to the default camera.'
+      };
+    }
+    if (name === 'SecurityError') {
+      return {
+        permission: 'denied',
+        message: 'Camera access requires a secure HTTPS or localhost connection.'
+      };
+    }
+
+    return {
+      permission: this.state.permission === 'denied' ? 'denied' : 'prompt',
+      message: errorObj?.message || 'Unable to start camera stream. You can continue with mouse and keyboard.'
+    };
+  }
+
   public async startStream(preferredDeviceId?: string): Promise<boolean> {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.state.isStreaming = false;
+      this.state.permission = 'unsupported';
+      this.state.error = 'Camera API is unavailable in this browser context.';
+      this.notify();
+      return false;
+    }
+
     if (!this.videoElement) this.createVideoElement();
 
     this.stopStream();
@@ -100,6 +149,21 @@ export class CameraManager {
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       this.currentStream = stream;
 
+      // Handle unexpected mid-stream camera disconnection (unplugged or OS revoked)
+      stream.getVideoTracks().forEach((track) => {
+        track.onended = () => {
+          if (this.currentStream === stream) {
+            this.currentStream = null;
+            if (this.videoElement) {
+              this.videoElement.srcObject = null;
+            }
+            this.state.isStreaming = false;
+            this.state.error = 'Camera disconnected. Reconnect your webcam or continue with mouse and keyboard.';
+            this.notify();
+          }
+        };
+      });
+
       if (this.videoElement) {
         this.videoElement.srcObject = stream;
         await this.videoElement.play();
@@ -117,9 +181,10 @@ export class CameraManager {
       return true;
     } catch (err: unknown) {
       console.error('Camera stream access failed:', err);
+      const mapped = this.mapCameraError(err);
       this.state.isStreaming = false;
-      this.state.permission = 'denied';
-      this.state.error = (err as Error).message || 'Camera access was denied.';
+      this.state.permission = mapped.permission;
+      this.state.error = mapped.message;
       this.notify();
       return false;
     }
@@ -127,7 +192,10 @@ export class CameraManager {
 
   public stopStream(): void {
     if (this.currentStream) {
-      this.currentStream.getTracks().forEach((track) => track.stop());
+      this.currentStream.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
       this.currentStream = null;
     }
     if (this.videoElement) {

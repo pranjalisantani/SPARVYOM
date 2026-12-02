@@ -10,16 +10,26 @@ export const FallbackControls: React.FC<FallbackControlsProps> = ({ isOpen, onCl
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-2xl select-none animate-fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-2xl select-none animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fallback-controls-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
       <div className="relative w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-3xl border border-white/15 bg-neutral-950/90 p-6 sm:p-8 shadow-2xl backdrop-blur-3xl">
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close interaction guide"
           className="absolute top-5 right-5 p-2 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <h3 className="text-xl font-bold font-heading text-white mb-1 flex items-center gap-2">
+        <h3 id="fallback-controls-title" className="text-xl font-bold font-heading text-white mb-1 flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-cyan-400" />
           <span>Spatial Interaction Guide</span>
         </h3>

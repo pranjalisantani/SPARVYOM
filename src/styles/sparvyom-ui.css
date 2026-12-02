@@ -66,6 +66,14 @@
   transform: translateY(0);
 }
 
+.glass-button:focus-visible,
+.shape-pill:focus-visible,
+.zen-pill:focus-visible,
+button:focus-visible {
+  outline: 2px solid #5CD9FF;
+  outline-offset: 2px;
+}
+
 .glass-button.active {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), var(--theme-glow));
   border-color: var(--theme-highlight);

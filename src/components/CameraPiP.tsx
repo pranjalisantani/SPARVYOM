@@ -137,15 +137,20 @@ export const CameraPiP: React.FC<CameraPiPProps> = ({
 
         <div className="flex items-center gap-1">
           <button
+            type="button"
             onClick={() => setIsMinimized(!isMinimized)}
             className="p-1 text-white/60 hover:text-white rounded hover:bg-white/10 transition-colors"
+            aria-label={isMinimized ? 'Expand camera preview' : 'Minimize camera preview'}
+            aria-expanded={!isMinimized}
             title={isMinimized ? 'Expand' : 'Minimize'}
           >
             {isMinimized ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
           <button
+            type="button"
             onClick={onToggleCamera}
             className="p-1 text-white/60 hover:text-white rounded hover:bg-white/10 transition-colors"
+            aria-label="Disconnect Camera"
             title="Disconnect Camera"
           >
             <EyeOff className="w-3.5 h-3.5" />
@@ -176,7 +181,7 @@ export const CameraPiP: React.FC<CameraPiPProps> = ({
 
           {/* Tracking Subtitle */}
           <div className="absolute bottom-1.5 right-2 text-[9px] font-mono text-white/40 tracking-widest uppercase">
-            60FPS • GPU DELEGATE
+            LOCAL VISION • PRIVATE
           </div>
         </div>
       )}
