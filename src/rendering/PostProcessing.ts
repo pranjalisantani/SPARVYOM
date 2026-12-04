@@ -76,10 +76,10 @@ export class PostProcessingManager {
   }
 
   public dispose(): void {
+    // Note: EffectComposer owns and disposes renderTarget1 (this.renderTarget) and renderTarget2
     this.bloomPass.dispose();
     this.renderPass.dispose();
     this.outputPass.dispose();
-    this.renderTarget.dispose();
     this.composer.dispose();
   }
 }
