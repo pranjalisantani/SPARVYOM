@@ -78,15 +78,19 @@ export const App: React.FC = () => {
     });
 
     return () => {
+      isMountedRef.current = false;
+      cameraRequestIdRef.current++;
       unsubMorph();
       unsubMode();
-      cameraManagerRef.current.stopStream();
+      cameraManagerRef.current.dispose();
       handTrackerRef.current.dispose();
       sceneManager.dispose();
     };
   }, []);
 
   const hadHandsRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
+  const cameraRequestIdRef = useRef<number>(0);
 
   // Hand tracking frame pump
   useEffect(() => {
@@ -188,11 +192,25 @@ export const App: React.FC = () => {
   }, [isAudioMuted]);
 
   const handleRequestCamera = useCallback(async (deviceId?: string): Promise<boolean> => {
+    const requestId = ++cameraRequestIdRef.current;
     setIsCameraStarting(true);
     setMediapipeStatus('INITIALIZING');
+
     const success = await cameraManagerRef.current.startStream(deviceId);
+    if (!isMountedRef.current || requestId !== cameraRequestIdRef.current) {
+      if (success) {
+        cameraManagerRef.current.stopStream();
+      }
+      return false;
+    }
+
     if (success) {
       const mpSuccess = await handTrackerRef.current.initialize();
+      if (!isMountedRef.current || requestId !== cameraRequestIdRef.current) {
+        cameraManagerRef.current.stopStream();
+        handTrackerRef.current.reset();
+        return false;
+      }
       setMediapipeStatus(mpSuccess ? 'READY' : 'ERROR');
       setIsCameraActive(true);
       setShowPermissionModal(false);
@@ -206,20 +224,23 @@ export const App: React.FC = () => {
   }, []);
 
   const handleToggleCamera = useCallback(async () => {
-    if (isCameraActive) {
+    if (isCameraActive || isCameraStarting) {
+      cameraRequestIdRef.current++;
       cameraManagerRef.current.stopStream();
       handTrackerRef.current.reset();
+      hadHandsRef.current = false;
+      setIsCameraStarting(false);
       setIsCameraActive(false);
       setDetectedHands([]);
       setMediapipeStatus('STANDBY');
       sceneManagerRef.current?.setHandTrackingData([], 'idle', 1.0);
     } else {
       const success = await handleRequestCamera();
-      if (!success) {
+      if (!success && isMountedRef.current) {
         setShowPermissionModal(true);
       }
     }
-  }, [isCameraActive, handleRequestCamera]);
+  }, [isCameraActive, isCameraStarting, handleRequestCamera]);
 
   const handleUpdateTuning = useCallback((newTuning: Partial<TuningConfig>) => {
     setTuning((prev) => {

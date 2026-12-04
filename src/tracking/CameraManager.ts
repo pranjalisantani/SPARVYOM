@@ -3,6 +3,10 @@ import { CameraDeviceInfo, CameraPermissionState, CameraState } from '../types/c
 export class CameraManager {
   private videoElement: HTMLVideoElement | null = null;
   private currentStream: MediaStream | null = null;
+  private permissionStatus: PermissionStatus | null = null;
+  private streamRequestId = 0;
+  private isDisposed = false;
+
   private state: CameraState = {
     permission: 'prompt',
     selectedDeviceId: null,
@@ -39,6 +43,16 @@ export class CameraManager {
     this.listeners.forEach((listener) => listener({ ...this.state }));
   }
 
+  private stopMediaStream(stream: MediaStream | null): void {
+    if (!stream) return;
+    stream.getTracks().forEach((track) => {
+      track.onended = null;
+      try {
+        track.stop();
+      } catch {}
+    });
+  }
+
   public async checkPermissions(): Promise<CameraPermissionState> {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       this.state.permission = 'unsupported';
@@ -49,8 +63,15 @@ export class CameraManager {
     try {
       if (navigator.permissions && navigator.permissions.query) {
         const query = await navigator.permissions.query({ name: 'camera' as PermissionName });
+        if (this.isDisposed) return query.state as CameraPermissionState;
+
+        if (this.permissionStatus && this.permissionStatus !== query) {
+          this.permissionStatus.onchange = null;
+        }
+        this.permissionStatus = query;
         this.state.permission = query.state as CameraPermissionState;
         query.onchange = () => {
+          if (this.isDisposed) return;
           this.state.permission = query.state as CameraPermissionState;
           this.notify();
         };
@@ -123,6 +144,8 @@ export class CameraManager {
   }
 
   public async startStream(preferredDeviceId?: string): Promise<boolean> {
+    if (this.isDisposed) return false;
+
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       this.state.isStreaming = false;
       this.state.permission = 'unsupported';
@@ -133,7 +156,16 @@ export class CameraManager {
 
     if (!this.videoElement) this.createVideoElement();
 
-    this.stopStream();
+    // Advance request generation to supersede any in-flight startStream() call
+    const requestId = ++this.streamRequestId;
+
+    // Cleanly stop any existing stream without clobbering the new requestId
+    this.stopMediaStream(this.currentStream);
+    this.currentStream = null;
+    if (this.videoElement) {
+      this.videoElement.srcObject = null;
+    }
+    this.state.isStreaming = false;
 
     const constraints: MediaStreamConstraints = {
       audio: false,
@@ -145,14 +177,24 @@ export class CameraManager {
       }
     };
 
+    let acquiredStream: MediaStream | null = null;
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      this.currentStream = stream;
+      acquiredStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+      // Abort if stopStream(), dispose(), or a newer startStream() superseded this request
+      if (this.isDisposed || requestId !== this.streamRequestId) {
+        this.stopMediaStream(acquiredStream);
+        return false;
+      }
+
+      this.currentStream = acquiredStream;
 
       // Handle unexpected mid-stream camera disconnection (unplugged or OS revoked)
-      stream.getVideoTracks().forEach((track) => {
+      acquiredStream.getVideoTracks().forEach((track) => {
         track.onended = () => {
-          if (this.currentStream === stream) {
+          if (this.currentStream === acquiredStream && !this.isDisposed) {
+            this.stopMediaStream(acquiredStream);
             this.currentStream = null;
             if (this.videoElement) {
               this.videoElement.srcObject = null;
@@ -165,8 +207,19 @@ export class CameraManager {
       });
 
       if (this.videoElement) {
-        this.videoElement.srcObject = stream;
+        this.videoElement.srcObject = acquiredStream;
         await this.videoElement.play();
+
+        // Re-check cancellation after async play()
+        if (this.isDisposed || requestId !== this.streamRequestId) {
+          this.stopMediaStream(acquiredStream);
+          if (this.currentStream === acquiredStream) {
+            this.currentStream = null;
+            this.videoElement.srcObject = null;
+          }
+          return false;
+        }
+
         this.state.videoWidth = this.videoElement.videoWidth || 640;
         this.state.videoHeight = this.videoElement.videoHeight || 480;
       }
@@ -177,9 +230,28 @@ export class CameraManager {
       this.state.selectedDeviceId = preferredDeviceId || null;
 
       await this.enumerateDevices();
+      if (this.isDisposed || requestId !== this.streamRequestId) {
+        return false;
+      }
+
       this.notify();
       return true;
     } catch (err: unknown) {
+      // Ensure acquired stream tracks are always released if play() or setup fails
+      if (acquiredStream) {
+        this.stopMediaStream(acquiredStream);
+        if (this.currentStream === acquiredStream) {
+          this.currentStream = null;
+        }
+      }
+      if (this.videoElement) {
+        this.videoElement.srcObject = null;
+      }
+
+      if (this.isDisposed || requestId !== this.streamRequestId) {
+        return false;
+      }
+
       console.error('Camera stream access failed:', err);
       const mapped = this.mapCameraError(err);
       this.state.isStreaming = false;
@@ -191,13 +263,10 @@ export class CameraManager {
   }
 
   public stopStream(): void {
-    if (this.currentStream) {
-      this.currentStream.getTracks().forEach((track) => {
-        track.onended = null;
-        track.stop();
-      });
-      this.currentStream = null;
-    }
+    // Invalidate any pending getUserMedia() / play() calls
+    this.streamRequestId++;
+    this.stopMediaStream(this.currentStream);
+    this.currentStream = null;
     if (this.videoElement) {
       this.videoElement.srcObject = null;
     }
@@ -211,5 +280,15 @@ export class CameraManager {
 
   public getState(): CameraState {
     return this.state;
+  }
+
+  public dispose(): void {
+    this.isDisposed = true;
+    this.stopStream();
+    if (this.permissionStatus) {
+      this.permissionStatus.onchange = null;
+      this.permissionStatus = null;
+    }
+    this.listeners.clear();
   }
 }
